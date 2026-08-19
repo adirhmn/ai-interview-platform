@@ -1,0 +1,72 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: ai_interview_db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgrespassword
+      POSTGRES_DB: rakamin_development
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:alpine
+    container_name: ai_interview_redis
+    ports:
+      - "6379:6379"
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: ai_interview_api
+    ports:
+      - "3001:3001"
+    environment:
+      SECRET_KEY_BASE: "c8e8d89e4f2b1a3c5d7e9f0a2b4c6d8e0f1a3b5c7d9e1f3a5b7c9d1e3f5a7b9c"
+      DB_HOST: "db"
+      DB_PORT: "5432"
+      DB_NAME: "rakamin_development"
+      DB_USERNAME: "postgres"
+      DB_PASSWORD: "postgrespassword"
+      REDIS_URL: "redis://redis:6379/1"
+      APP_BASE_URL: "http://localhost:5173"
+      ALLOWED_ORIGINS: "*"
+      GEMINI_FLASH_MODEL: "gemini-flash-latest"
+      GEMINI_PRO_MODEL: "gemini-flash-latest"
+    volumes:
+      - ./api:/ai-interview
+    depends_on:
+      - db
+      - redis
+
+  worker:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: ai_interview_worker
+    command: bundle exec sidekiq
+    environment:
+      SECRET_KEY_BASE: "c8e8d89e4f2b1a3c5d7e9f0a2b4c6d8e0f1a3b5c7d9e1f3a5b7c9d1e3f5a7b9c"
+      DB_HOST: "db"
+      DB_PORT: "5432"
+      DB_NAME: "rakamin_development"
+      DB_USERNAME: "postgres"
+      DB_PASSWORD: "postgrespassword"
+      REDIS_URL: "redis://redis:6379/1"
+      APP_BASE_URL: "http://localhost:5173"
+      ALLOWED_ORIGINS: "*"
+      GEMINI_FLASH_MODEL: "gemini-flash-latest"
+      GEMINI_PRO_MODEL: "gemini-flash-latest"
+    volumes:
+      - ./api:/ai-interview
+    depends_on:
+      - db
+      - redis
+
+volumes:
+  postgres_data:

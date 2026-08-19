@@ -63,8 +63,15 @@ class AudioWebSocketMiddleware
   end
 
   def handle_browser_frame(event, browser_ws, state, session_id)
-    if event.data.is_a?(String) && !event.data.start_with?('{')
-      forward_audio_frame(event.data, state, session_id)
+    if event.data.is_a?(Array)
+      raw_bytes = event.data.pack('C*')
+      forward_audio_frame(raw_bytes, state, session_id)
+    elsif event.data.is_a?(String)
+      if event.data.start_with?('{')
+        handle_browser_message(event.data, browser_ws, state)
+      else
+        forward_audio_frame(event.data, state, session_id)
+      end
     else
       handle_browser_message(event.data, browser_ws, state)
     end
@@ -332,7 +339,7 @@ class AudioWebSocketMiddleware
         send_json(browser_ws, type: 'speaker_changed', speaker: 'candidate')
       else
         Rails.logger.info("[AudioWS] Gemini ready — sending session_started for session #{session.id}")
-        unless session.gemini_resumption_token.present?
+        if session.transcript_turns.empty?
           state.model_speaking = true
           send_json(browser_ws, type: 'speaker_changed', speaker: 'ai')
           state.gemini_client.trigger_opening
@@ -419,6 +426,9 @@ class AudioWebSocketMiddleware
     message = JSON.parse(data)
 
     case message['type']
+    when 'finish_turn'
+      Rails.logger.info("[AudioWS] Client requested finish_turn (session=#{state.session&.id})")
+      state.gemini_client&.finish_candidate_turn
     when 'debug_force_reconnect'
       if Rails.env.development?
         Rails.logger.warn("[AudioWS] DEBUG: forcing Gemini disconnect for session #{state.session&.id}")

@@ -22,9 +22,10 @@ Rails.application.routes.draw do
       end
 
       # Sessions
-      resources :sessions, only: %i[show] do
+      resources :sessions, only: %i[show destroy] do
         member do
           post :end_session
+          post :reinvite
           get  :coverage
           get  :transcript
           get  :portfolio, to: 'portfolios#show'

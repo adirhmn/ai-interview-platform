@@ -83,7 +83,7 @@ module Gemini
 
       ensure_inactivity_watchdog
       track_audio_forwarded(pcm_bytes)
-      schedule_silence_pump
+      schedule_silence_pump(pcm_bytes)
 
       @ws.send(audio_message(pcm_bytes))
     end
@@ -102,6 +102,13 @@ module Gemini
 
       @ws.send({ realtimeInput: { text: '[Start the interview. Greet the candidate and ask your first question.]' } }.to_json)
       Rails.logger.info('[Gemini::LiveClient] trigger_opening sent')
+    end
+
+    def finish_candidate_turn
+      return unless @connected && @ws && !@model_emitting_audio
+
+      stop_silence_pump
+      Rails.logger.info('[Gemini::LiveClient] Candidate turn finished')
     end
 
     # True when this client is ready to accept audio frames.
@@ -183,10 +190,12 @@ module Gemini
     end
 
     # Fire-once timer + timestamp avoids EM reactor churn and premature pump firing during intra-sentence pauses.
-    def schedule_silence_pump
+    def schedule_silence_pump(pcm_bytes = nil)
       stop_silence_pump if @silence_pumping
 
-      @last_real_audio_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      if pcm_bytes && !silent_pcm?(pcm_bytes)
+        @last_real_audio_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      end
 
       return if @silence_pump_timer
 
@@ -194,6 +203,14 @@ module Gemini
         @silence_pump_timer = nil
         check_silence_pump_ready
       end
+    end
+
+    def silent_pcm?(pcm_bytes)
+      samples = pcm_bytes.unpack('s*')
+      return true if samples.empty?
+
+      max_amp = samples.map(&:abs).max || 0
+      max_amp < 300
     end
 
     # Verifies real silence elapsed since last audio frame; reschedules if audio arrived during the timer window.
@@ -217,7 +234,9 @@ module Gemini
       return if @silence_pumping || !@connected || !@ws || @model_emitting_audio
 
       @silence_pumping = true
-      Rails.logger.info('[Gemini::LiveClient] Silence pump started — no real audio for 500ms')
+      Rails.logger.info('[Gemini::LiveClient] Silence pump started — sending turnComplete signal to Gemini')
+
+      finish_candidate_turn
 
       silence_msg = {
         realtimeInput: {

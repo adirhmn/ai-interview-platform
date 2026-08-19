@@ -77,6 +77,14 @@ else
   puts "  Created organization: id=#{result['id']} scheme=#{result['scheme']}"
 end
 
+# ── Admin User ──────────────────────────────────────────────────────────────
+admin = User.find_or_initialize_by(email: 'admin@example.com')
+admin.password = 'password123'
+admin.password_confirmation = 'password123'
+admin.role = 'admin'
+admin.save!
+puts "  Created admin user: admin@example.com / password123"
+
 # ── B7 Skill Taxonomy (22 pilot skills) ──────────────────────────────────────
 
 B7_SKILLS = [

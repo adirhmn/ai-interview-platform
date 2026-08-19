@@ -2,7 +2,7 @@
 
 module Gemini
   class HttpClient
-    BASE_URL = 'https://generativelanguage.googleapis.com/v1'
+    BASE_URL = 'https://generativelanguage.googleapis.com/v1beta'
 
     class ApiError < StandardError
       attr_reader :status, :body
@@ -18,7 +18,7 @@ module Gemini
     class TimeoutError < ApiError; end
 
     def initialize(model: nil, api_key: nil, timeout: 60)
-      @model = model
+      @model = model || ENV.fetch('GEMINI_FLASH_MODEL', 'gemini-flash-latest')
       @api_key = api_key || ENV.fetch('GEMINI_API_KEY')
       @timeout = timeout
       @connection = build_connection
@@ -56,14 +56,18 @@ module Gemini
       Faraday.new do |f|
         f.request :retry, {
           max: 3,
-          interval: 1,
+          interval: 2,
           interval_randomness: 0.5,
           backoff_factor: 2,
-          retry_statuses: [429, 500, 502, 503],
-          retry_block: ->(env, _opts, retries, exc) {
-            retry_after = env&.response_headers&.[]('retry-after')&.to_i
-            sleep([retry_after || 1, 30].min) if env&.status == 429
-            Rails.logger.warn("[Gemini::HttpClient] Retry ##{retries} for #{@model}: #{exc&.message}")
+          retry_statuses: [429, 500, 502, 503, 504],
+          methods: [:get, :post],
+          retry_block: proc { |env, _opts, retries, exc|
+            headers = env.respond_to?(:response_headers) ? env.response_headers : (env.is_a?(Hash) ? (env[:response_headers] || env['response_headers']) : nil)
+            status  = env.respond_to?(:status) ? env.status : (env.is_a?(Hash) ? (env[:status] || env['status']) : nil)
+            retry_after = headers&.[]('retry-after')&.to_i
+            sleep_time = retry_after || (retries.to_i * 3).clamp(3, 30)
+            sleep(sleep_time) if status == 429
+            Rails.logger.warn("[Gemini::HttpClient] Retry ##{retries} for #{@model}: status #{status} #{exc&.message}")
           }
         }
         f.options.timeout = @timeout

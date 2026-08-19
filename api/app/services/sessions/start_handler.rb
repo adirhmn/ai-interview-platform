@@ -35,18 +35,21 @@ module Sessions
       return if @session.coverage_maps.exists?
 
       skills = @session.assessment.assessment_skills.order(:display_order)
+      seen_labels = Set.new
 
       skills.each do |skill|
-        @session.coverage_maps.create!(
-          skill_id:      skill.skill_id,
-          skill_label:   skill.skill_label,
-          is_discovered: false,
-          state:         'not_yet',
-          probe_count:   0
-        )
+        next if seen_labels.include?(skill.skill_label)
+        seen_labels.add(skill.skill_label)
+
+        @session.coverage_maps.find_or_create_by!(skill_label: skill.skill_label) do |cm|
+          cm.skill_id      = skill.skill_id
+          cm.is_discovered = false
+          cm.state         = 'not_yet'
+          cm.probe_count   = 0
+        end
       end
 
-      Rails.logger.info("[N5/StartHandler] Initialized #{skills.count} coverage map entries for session #{@session.id}")
+      Rails.logger.info("[N5/StartHandler] Initialized coverage map entries for session #{@session.id}")
     end
   end
 end

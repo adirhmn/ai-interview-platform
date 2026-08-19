@@ -13,9 +13,17 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { assessmentsApi } from "@/services/assessments";
+import { sessionsApi } from "@/services/sessions";
 import { LEVEL_LABELS } from "@/utils/constants";
-import { ArrowLeft, Copy, Check, Eye, Pencil, Clock, Plus, UserRound } from "lucide-react";
+import { ArrowLeft, Copy, Check, Eye, Pencil, Clock, Plus, UserRound, Trash2, Search, Filter } from "lucide-react";
 import type { Assessment, Session } from "@/types";
 
 function SessionRow({
@@ -23,12 +31,16 @@ function SessionRow({
   index,
   assessmentId,
   onCopy,
+  onReinvite,
+  onDelete,
   copiedId,
 }: {
   session: Session;
   index: number;
   assessmentId: string;
   onCopy: (id: number) => void;
+  onReinvite: (id: number) => void;
+  onDelete: (id: number) => void;
   copiedId: number | null;
 }) {
   const navigate = useNavigate();
@@ -69,7 +81,7 @@ function SessionRow({
         {isEnded && session.end_reason === "error" && (
           <span className="flex items-center gap-1 text-xs text-destructive">
             <span className="w-1.5 h-1.5 rounded-full bg-destructive" />
-            Failed
+            Technical Error
           </span>
         )}
         {isEnded && session.end_reason !== "error" && (
@@ -94,6 +106,20 @@ function SessionRow({
               )}
             </Button>
           )}
+          {isEnded && session.end_reason === "error" && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs text-amber-600 hover:text-amber-700"
+              onClick={() => onReinvite(session.id)}
+            >
+              {copiedId === session.id ? (
+                <><Check className="h-3 w-3 mr-1" /> New link copied</>
+              ) : (
+                <><Copy className="h-3 w-3 mr-1" /> Re-invite link</>
+              )}
+            </Button>
+          )}
           {isLive && (
             <Button
               variant="outline"
@@ -114,6 +140,15 @@ function SessionRow({
               Results
             </Button>
           )}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+            title="Delete candidate session"
+            onClick={() => onDelete(session.id)}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
         </div>
       </div>
     </div>
@@ -132,6 +167,23 @@ export default function AssessmentInvitePage() {
   const [newSessionCopied, setNewSessionCopied] = useState(false);
   const [showInviteDialog, setShowInviteDialog] = useState(false);
   const [candidateNameInput, setCandidateNameInput] = useState("");
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+
+  const filteredSessions = sessions.filter((session) => {
+    const matchesSearch = searchQuery.trim() === "" ||
+      (session.candidate_name || "Candidate").toLowerCase().includes(searchQuery.toLowerCase());
+
+    if (!matchesSearch) return false;
+
+    if (statusFilter === "pending") return session.status === "pending";
+    if (statusFilter === "live") return session.status === "active";
+    if (statusFilter === "completed") return session.status === "ended" && session.end_reason !== "error";
+    if (statusFilter === "error") return session.status === "ended" && session.end_reason === "error";
+
+    return true;
+  });
 
   const loadSessions = useCallback(async () => {
     const res = await assessmentsApi.getSessions(Number(id));
@@ -158,20 +210,50 @@ export default function AssessmentInvitePage() {
 
   const openInviteDialog = () => {
     setCandidateNameInput("");
+    setCreateError(null);
     setShowInviteDialog(true);
   };
 
   const handleInviteCandidate = async () => {
+    setCreateError(null);
     setCreatingSession(true);
-    setShowInviteDialog(false);
     setNewSession(null);
     try {
       const res = await assessmentsApi.createSession(Number(id), candidateNameInput.trim() || undefined);
       const created = res.data.session;
       setNewSession(created);
       setSessions((prev) => [created, ...prev]);
+      setShowInviteDialog(false);
+    } catch (err: any) {
+      const errMsg = err.response?.data?.error || err.message || "Failed to create candidate";
+      setCreateError(errMsg);
     } finally {
       setCreatingSession(false);
+    }
+  };
+
+  const handleDeleteCandidate = async (sessionId: number) => {
+    if (!confirm("Are you sure you want to delete this candidate session?")) return;
+    try {
+      await sessionsApi.deleteSession(sessionId);
+      setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+    } catch (err: any) {
+      alert(err.response?.data?.error || "Failed to delete candidate session");
+    }
+  };
+
+  const handleReinviteCandidate = async (sessionId: number) => {
+    try {
+      const res = await sessionsApi.reinviteSession(sessionId);
+      const updatedSession = res.data.session;
+      const inviteUrl = res.data.invite_url || updatedSession.invite_url;
+      setSessions((prev) => prev.map((s) => (s.id === sessionId ? updatedSession : s)));
+      setNewSession(updatedSession);
+      navigator.clipboard.writeText(inviteUrl);
+      setCopiedId(sessionId);
+      setTimeout(() => setCopiedId(null), 3000);
+    } catch (err: any) {
+      alert(err.response?.data?.error || "Failed to generate new invite link");
     }
   };
 
@@ -243,10 +325,15 @@ export default function AssessmentInvitePage() {
               autoFocus
             />
             <p className="text-xs text-muted-foreground">Optional — helps you identify this session later.</p>
+            {createError && (
+              <p className="text-xs font-medium text-destructive mt-1.5">{createError}</p>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowInviteDialog(false)}>Cancel</Button>
-            <Button onClick={handleInviteCandidate}>Create Link</Button>
+            <Button onClick={handleInviteCandidate} disabled={creatingSession}>
+              {creatingSession ? "Creating..." : "Create Link"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -279,14 +366,44 @@ export default function AssessmentInvitePage() {
       <Separator />
 
       {/* Sessions list */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
+      <div className="space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h2 className="text-sm font-semibold">
             Candidates
             {sessions.length > 0 && (
-              <span className="ml-1.5 text-muted-foreground font-normal">({sessions.length})</span>
+              <span className="ml-1.5 text-muted-foreground font-normal">
+                ({filteredSessions.length}{filteredSessions.length !== sessions.length ? ` of ${sessions.length}` : ""})
+              </span>
             )}
           </h2>
+
+          {/* Search & Filter Controls */}
+          {sessions.length > 0 && (
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1 sm:w-44">
+                <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                <Input
+                  placeholder="Search name..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-8 h-8 text-xs"
+                />
+              </div>
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="w-[135px] h-8 text-xs">
+                  <Filter className="h-3 w-3 mr-1.5 text-muted-foreground" />
+                  <SelectValue placeholder="All status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Status</SelectItem>
+                  <SelectItem value="pending">Awaiting</SelectItem>
+                  <SelectItem value="live">Live</SelectItem>
+                  <SelectItem value="completed">Completed</SelectItem>
+                  <SelectItem value="error">Technical Error</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
         </div>
 
         {sessions.length === 0 ? (
@@ -299,19 +416,29 @@ export default function AssessmentInvitePage() {
               </p>
             </div>
           </div>
+        ) : filteredSessions.length === 0 ? (
+          <div className="border rounded-lg p-8 text-center space-y-2">
+            <Search className="h-6 w-6 text-muted-foreground mx-auto" />
+            <p className="text-sm font-medium">No matching candidates found</p>
+            <p className="text-xs text-muted-foreground">
+              Try adjusting your search query or filter criteria.
+            </p>
+          </div>
         ) : (
           <Card>
             <CardContent className="p-0 divide-y">
-              {sessions.map((session, i) => (
+              {filteredSessions.map((session, i) => (
                 <SessionRow
                   key={session.id}
                   session={session}
-                  index={sessions.length - i}
+                  index={sessions.length - sessions.indexOf(session)}
                   assessmentId={id!}
                   onCopy={(sid) => {
                     const s = sessions.find((x) => x.id === sid);
                     if (s) copyLink(s, sid);
                   }}
+                  onReinvite={handleReinviteCandidate}
+                  onDelete={handleDeleteCandidate}
                   copiedId={copiedId}
                 />
               ))}

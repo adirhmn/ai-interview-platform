@@ -8,7 +8,7 @@ module Portfolios
     def initialize(session:, gemini_client: nil)
       @session = session
       @gemini_client = gemini_client || Gemini::HttpClient.new(
-        model:   ENV.fetch('GEMINI_PRO_MODEL', 'gemini-2.0-pro-001'),
+        model:   ENV.fetch('GEMINI_PRO_MODEL', 'gemini-flash-latest'),
         timeout: 180  # up to 3 minutes for large transcripts
       )
     end
@@ -46,7 +46,7 @@ module Portfolios
 
       skills_text = configured_skills.map { |s| skill_definition_block(s) }.join("\n\n")
 
-      coverage_json = {
+      coverage_map_json = {
         skills:     coverage_maps.reject(&:is_discovered).map { |m| coverage_json(m) },
         discovered: coverage_maps.select(&:is_discovered).map { |m| coverage_json(m) }
       }.to_json
@@ -69,7 +69,7 @@ module Portfolios
         L5 — Org-level authority. Shapes how the skill is practiced. Rare.
 
         FINAL COVERAGE MAP:
-        #{coverage_json}
+        #{coverage_map_json}
 
         FULL INTERVIEW TRANSCRIPT:
         #{transcript_text}

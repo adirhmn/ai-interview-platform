@@ -19,7 +19,7 @@ function SessionSummary({ session }: { session?: Assessment["latest_session"] })
     );
 
   if (session.status === "ended" && session.end_reason === "error")
-    return <span className="text-xs text-destructive">Last: failed</span>;
+    return <span className="text-xs text-destructive">Last: technical error</span>;
 
   if (session.status === "ended")
     return <span className="text-xs text-muted-foreground">Last: completed</span>;
@@ -42,7 +42,7 @@ export default function AssessmentListPage() {
   }, []);
 
   return (
-    <div className="space-y-4">
+    <div className="max-w-2xl mx-auto space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold">Assessments</h1>
         <Button onClick={() => navigate("/assessments/new")}>

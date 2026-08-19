@@ -156,8 +156,9 @@ export default function InterviewPage() {
       micMutedRef.current = true;
       setMicMuted(true);
       mute();
+      sendJson({ type: "finish_turn" });
     }
-  }, [mute, unmute]);
+  }, [mute, unmute, sendJson]);
 
   const startInterview = useCallback(async () => {
     if (!sessionId) return;
