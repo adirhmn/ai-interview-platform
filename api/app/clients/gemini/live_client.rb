@@ -108,8 +108,7 @@ module Gemini
       return unless @connected && @ws && !@model_emitting_audio
 
       stop_silence_pump
-      @ws.send({ clientContent: { turnComplete: true } }.to_json)
-      Rails.logger.info('[Gemini::LiveClient] Candidate turnComplete sent to Gemini')
+      Rails.logger.info('[Gemini::LiveClient] Candidate turn finished')
     end
 
     # True when this client is ready to accept audio frames.

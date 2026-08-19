@@ -25,7 +25,7 @@ export default function LoginPage() {
       const token = res.data.token;
       saveToken(token);
       setAuth({ token });
-      navigate("/assessments");
+      navigate("/dashboard");
     } catch {
       setError("Invalid email or password.");
     } finally {

@@ -179,9 +179,9 @@ RSpec.describe Api::V1::SessionsController, type: :request do
 
   # ── CANDIDATE INFO (no JWT — invite token only) ─────────────────────────────
 
-  describe 'GET /sessions/:token/candidate' do
+  describe 'GET /api/v1/sessions/:token/candidate' do
     it 'returns candidate info via invite token' do
-      get "/sessions/#{session_record.invite_token}/candidate"
+      get "/api/v1/sessions/#{session_record.invite_token}/candidate"
 
       expect(response).to have_http_status(:ok)
       body = JSON.parse(response.body)
@@ -191,7 +191,7 @@ RSpec.describe Api::V1::SessionsController, type: :request do
     end
 
     it 'returns 404 for invalid token' do
-      get "/sessions/invalid-token-here/candidate"
+      get "/api/v1/sessions/invalid-token-here/candidate"
 
       expect(response).to have_http_status(:not_found)
     end
@@ -199,7 +199,7 @@ RSpec.describe Api::V1::SessionsController, type: :request do
     it 'returns session status and end_reason' do
       session_record.update!(status: 'ended', end_reason: 'all_covered')
 
-      get "/sessions/#{session_record.invite_token}/candidate"
+      get "/api/v1/sessions/#{session_record.invite_token}/candidate"
 
       body = JSON.parse(response.body)
       expect(body['session_status']).to eq('ended')

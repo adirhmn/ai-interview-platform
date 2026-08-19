@@ -36,8 +36,10 @@ services:
       REDIS_URL: "redis://redis:6379/1"
       APP_BASE_URL: "http://localhost:5173"
       ALLOWED_ORIGINS: "*"
-      GEMINI_FLASH_MODEL: "gemini-3.5-flash"
-      GEMINI_PRO_MODEL: "gemini-3.5-flash"
+      GEMINI_FLASH_MODEL: "gemini-flash-latest"
+      GEMINI_PRO_MODEL: "gemini-flash-latest"
+    volumes:
+      - ./api:/ai-interview
     depends_on:
       - db
       - redis
@@ -58,8 +60,10 @@ services:
       REDIS_URL: "redis://redis:6379/1"
       APP_BASE_URL: "http://localhost:5173"
       ALLOWED_ORIGINS: "*"
-      GEMINI_FLASH_MODEL: "gemini-3.5-flash"
-      GEMINI_PRO_MODEL: "gemini-3.5-flash"
+      GEMINI_FLASH_MODEL: "gemini-flash-latest"
+      GEMINI_PRO_MODEL: "gemini-flash-latest"
+    volumes:
+      - ./api:/ai-interview
     depends_on:
       - db
       - redis
