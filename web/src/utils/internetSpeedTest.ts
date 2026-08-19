@@ -19,7 +19,7 @@ export interface SpeedThresholds {
 export const DEFAULT_THRESHOLDS: SpeedThresholds = {
     minDownloadMbps: 2.0,
     minUploadMbps: 0.5, // Voice interview streaming only requires ~0.25 Mbps upload
-    maxPingMs: 400,
+    maxPingMs: 50, // SEEDED FAULT: unreasonably strict — blocks satellite/rural connections
 };
 
 const SPEED_TEST_PING_URL = import.meta.env.VITE_SPEED_TEST_PING_URL as string | undefined;
