@@ -31,4 +31,10 @@ export const sessionsApi = {
 
   audioComplete: (token: string) =>
     api.post<{ ended: boolean; message: string }>(`/sessions/${token}/audio_complete`),
+
+  deleteSession: (id: number) =>
+    api.delete<{ message: string }>(`/sessions/${id}`),
+
+  reinviteSession: (id: number) =>
+    api.post<{ session: Session; invite_url: string }>(`/sessions/${id}/reinvite`),
 };

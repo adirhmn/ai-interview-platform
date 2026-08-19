@@ -21,7 +21,7 @@ export default function VacancyListPage() {
   }, []);
 
   return (
-    <div className="space-y-4">
+    <div className="max-w-2xl mx-auto space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold">Vacancies</h1>
         <Button onClick={() => navigate("/vacancies/new")}>

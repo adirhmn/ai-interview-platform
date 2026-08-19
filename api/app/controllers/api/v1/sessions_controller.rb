@@ -6,7 +6,7 @@ module Api
       authorize_auth_token! :assessor, except: %i[candidate_info audio_complete]
       skip_before_action :require_tenant!, only: %i[candidate_info audio_complete]
 
-      before_action :set_session, only: %i[show end_session coverage transcript]
+      before_action :set_session, only: %i[show destroy end_session reinvite coverage transcript]
 
       # GET /api/v1/assessments/:assessment_id/sessions
       def index
@@ -22,9 +22,14 @@ module Api
       def create
         assessment = Assessment.find(params[:assessment_id])
 
+        candidate_name = params.dig(:session, :candidate_name).to_s.strip
+        if candidate_name.present? && assessment.sessions.where("LOWER(candidate_name) = ?", candidate_name.downcase).exists?
+          return json_error("Candidate with name '#{candidate_name}' already exists in this assessment", :unprocessable_entity)
+        end
+
         session = assessment.sessions.new(
           candidate_id:   params.dig(:session, :candidate_id),
-          candidate_name: params.dig(:session, :candidate_name).presence,
+          candidate_name: candidate_name.presence,
           tenant_id:      current_tenant_id
         )
 
@@ -56,6 +61,12 @@ module Api
         )
       end
 
+      # DELETE /api/v1/sessions/:id
+      def destroy
+        @session.destroy
+        json_response(message: "Session deleted successfully")
+      end
+
       # POST /api/v1/sessions/:id/end
       def end_session
         if @session.ended?
@@ -75,6 +86,24 @@ module Api
         else
           json_error("Failed to end session", :unprocessable_entity)
         end
+      end
+
+      # POST /api/v1/sessions/:id/reinvite
+      def reinvite
+        @session.transcript_turns.destroy_all
+        @session.update!(
+          status: 'pending',
+          end_reason: nil,
+          started_at: nil,
+          ended_at: nil,
+          gemini_resumption_token: nil,
+          invite_token: SecureRandom.hex(32)
+        )
+
+        json_response(
+          session: session_json(@session.reload),
+          invite_url: @session.invite_url
+        )
       end
 
       # GET /api/v1/sessions/:id/coverage
@@ -149,7 +178,8 @@ module Api
           session_id:      session.id,
           role_title:      assessment.name,
           time_limit_min:  assessment.time_limit_min,
-          session_status:  session.status
+          session_status:  session.status,
+          end_reason:      session.end_reason
         )
       end
 
