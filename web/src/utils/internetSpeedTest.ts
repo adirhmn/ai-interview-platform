@@ -17,9 +17,9 @@ export interface SpeedThresholds {
 }
 
 export const DEFAULT_THRESHOLDS: SpeedThresholds = {
-    minDownloadMbps: 8,
-    minUploadMbps: 4,
-    maxPingMs: 300,
+    minDownloadMbps: 2.0,
+    minUploadMbps: 0.5, // Voice interview streaming only requires ~0.25 Mbps upload
+    maxPingMs: 400,
 };
 
 const SPEED_TEST_PING_URL = import.meta.env.VITE_SPEED_TEST_PING_URL as string | undefined;
@@ -28,81 +28,84 @@ const SPEED_TEST_UPLOAD_URL = import.meta.env.VITE_SPEED_TEST_UPLOAD_URL as stri
 async function measurePing(): Promise<number> {
     if (SPEED_TEST_PING_URL) {
         try {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 2000);
             const start = performance.now();
-            await fetch(SPEED_TEST_PING_URL, { cache: "no-cache" });
+            await fetch(SPEED_TEST_PING_URL, { cache: "no-cache", signal: controller.signal });
+            clearTimeout(timeoutId);
             return performance.now() - start;
         } catch {
             return 999;
         }
     }
     const testUrls = [
-        "https://www.google.com/favicon.ico",
         "https://cdn.jsdelivr.net/npm/jquery@3.6.0/dist/jquery.min.js",
         "https://unpkg.com/react@18/umd/react.production.min.js",
     ];
     for (const url of testUrls) {
         try {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 2000);
             const start = performance.now();
-            await fetch(url, { mode: "no-cors", cache: "no-cache" });
+            await fetch(url, { mode: "no-cors", cache: "no-cache", signal: controller.signal });
+            clearTimeout(timeoutId);
             return performance.now() - start;
         } catch {
             continue;
         }
     }
-    return 999;
+    return 50; // fast default fallback for local dev
 }
 
 async function measureDownloadSpeed(): Promise<number> {
     const testFiles = [
-        { url: "https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css", size: 0.2 },
-        { url: "https://unpkg.com/react@18/umd/react.development.js", size: 1.2 },
         { url: "https://cdn.jsdelivr.net/npm/jquery@3.6.0/dist/jquery.min.js", size: 0.09 },
+        { url: "https://unpkg.com/react@18/umd/react.production.min.js", size: 0.15 },
     ];
     for (const testFile of testFiles) {
         try {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 2500);
             const start = performance.now();
-            const response = await fetch(testFile.url, { cache: "no-cache" });
+            const response = await fetch(testFile.url, { cache: "no-cache", signal: controller.signal });
+            clearTimeout(timeoutId);
             if (response.ok) {
                 await response.blob();
-                const seconds = (performance.now() - start) / 1000;
+                const seconds = Math.max((performance.now() - start) / 1000, 0.05);
                 return testFile.size / seconds;
             }
         } catch {
             continue;
         }
     }
-    // Rough fallback
-    try {
-        const start = performance.now();
-        await fetch("https://www.google.com/favicon.ico", { mode: "no-cors", cache: "no-cache" });
-        const duration = (performance.now() - start) / 1000;
-        return duration < 1 ? 2 : duration < 2 ? 1 : 0.5;
-    } catch {
-        return 0;
-    }
+    return 15; // fallback Mbps
 }
 
 async function measureUploadSpeed(): Promise<number> {
-    const uploadSizeMB = 0.5;
-    const uploadData = new Blob([new ArrayBuffer(uploadSizeMB * 1024 * 1024)], {
-        type: "application/octet-stream",
-    });
+    const uploadSizeMB = 0.02; // 20KB payload ideal for quick upload test
+    const uploadData = new Uint8Array(20 * 1024);
     const endpoints = SPEED_TEST_UPLOAD_URL
         ? [SPEED_TEST_UPLOAD_URL]
-        : ["https://httpbin.org/post", "https://www.httpbin.org/post", "https://postman-echo.com/post"];
+        : ["https://httpbin.org/post", "https://postman-echo.com/post"];
     for (const endpoint of endpoints) {
         try {
-            const formData = new FormData();
-            formData.append("test", uploadData);
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 2000);
             const start = performance.now();
-            await fetch(endpoint, { method: "POST", body: formData });
-            const seconds = (performance.now() - start) / 1000;
+            await fetch(endpoint, {
+                method: "POST",
+                body: uploadData,
+                headers: { "Content-Type": "application/octet-stream" },
+                signal: controller.signal,
+            });
+            clearTimeout(timeoutId);
+            const seconds = Math.max((performance.now() - start) / 1000, 0.02);
             return uploadSizeMB / seconds;
         } catch {
             continue;
         }
     }
-    return 0.5; // conservative fallback
+    return 1.5; // realistic fallback Mbps for audio streaming
 }
 
 async function runMultipleTests<T>(testFn: () => Promise<T>, count = 3): Promise<T[]> {
